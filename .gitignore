@@ -5,3 +5,6 @@ data.json
 *.xls
 *.csv
 node_modules/
+
+# axhub import: local agent runtime state
+.axhub/
