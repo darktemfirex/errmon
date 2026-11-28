@@ -149,3 +149,13 @@ test('보고서: 한글 폭을 반영해 관찰 표 컬럼이 맞는다', () => 
 });
 
 test('analyze: 빈 입력은 null', () => { assert.equal(C.analyze([]), null); });
+
+test("엑셀 샘플: 같은 열 구조이고 읽으면 분석 가능한 행이 나온다", () => {
+  const aoa = C.sampleAoa();
+  const ds = C.buildDataset(C.recordsFromAoa(aoa));
+  assert.strictEqual(aoa[0].length, 16);
+  assert.ok(ds.rows.length > 200);
+  assert.ok(ds.rows.some(r => r.ora) && ds.rows.some(r => r.to > 0));
+  assert.ok(ds.rows[0].d >= "2026-08-01" && ds.rows[ds.rows.length - 1].d <= "2026-10-31");
+  assert.deepStrictEqual(C.sampleAoa(), aoa);
+});

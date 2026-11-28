@@ -169,6 +169,72 @@
     return { rows, sqls };
   }
 
+  /** 엑셀 샘플(가상 데이터) 생성. 실제 로그와 같은 16개 열 구조이며 서비스명·IP·SQL 은 모두 가짜다.
+   *  같은 seed 면 항상 같은 결과가 나온다. → [헤더행, ...데이터행] (AOA) */
+  const SAMPLE_HEAD = ['순번', 'TRX_DT', 'TRX_GUID', 'LINK_SEQ', 'LOG_OCCUR_DTTM', 'NODE_NM', 'CONTAINER_NM', 'CONTEXT_NM',
+    'TRX_CD', 'BXM_APP_ID', 'SEND_USER_IP', 'SCREEN_ID', 'ERR_CD', 'ERR_MSG_CTT', 'ERR_STACKTRACE', 'SQL_ERR_CD'];
+
+  function sampleAoa(seed) {
+    let s = (seed == null ? 20260831 : seed) >>> 0;
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const pick = a => a[Math.floor(rnd() * a.length)];
+    // [화면ID, 모듈, 상대 빈도, 유형, 제한시간(ms), 테이블, ORA 코드]
+    const SCEN = [
+      ['706023', 'EN', 9, 'to', 30000, 'TB_SMP_ENT_MST'],
+      ['706010', 'EN', 7, 'to', 30000, 'TB_SMP_ENT_DTL'],
+      ['702012', 'IN', 6, 'to', 30000, 'TB_SMP_INB_LST'],
+      ['701002', 'MN', 5, 'to', 180000, ''],
+      ['704071', 'DN', 4, 'to', 30000, 'TB_SMP_DLV_HST'],
+      ['703004', 'RN', 3, 'ora', 0, 'TB_SMP_RTN_MST', 'ORA-01438'],
+      ['702048', 'IN', 2, 'ora', 0, 'TB_SMP_INB_ITM', 'ORA-00001'],
+      ['707001', 'SN', 1, 'ora', 0, 'TB_SMP_STK_MST', 'ORA-01555']
+    ];
+    const pool = [];
+    SCEN.forEach((c, i) => { for (let k = 0; k < c[2]; k++) pool.push(i); });
+    const START = Date.UTC(2026, 7, 1), DAYS = 92; // 2026-08-01 ~ 2026-10-31
+    const rows = [];
+    for (let i = 0; i < 320; i++) {
+      const c = SCEN[pick(pool)];
+      // 최근으로 갈수록 조금 더 자주 발생하도록 치우치게 뽑는다
+      const day = Math.min(DAYS - 1, Math.floor(Math.pow(rnd(), 0.75) * DAYS));
+      const ymd = fmtDate(START + day * DAY);
+      const hh = 8 + Math.floor(rnd() * 13), mi = Math.floor(rnd() * 60), ss = Math.floor(rnd() * 60);
+      const ms = String(Math.floor(rnd() * 1000)).padStart(3, '0');
+      const dttm = ymd + ' ' + pad(hh) + ':' + pad(mi) + ':' + pad(ss) + '.' + ms;
+      const node = 'samplews0' + (1 + Math.floor(rnd() * 3));
+      const mod = c[1].toLowerCase();
+      const cont = 'smpbo' + (1 + Math.floor(rnd() * 3)) + (1 + Math.floor(rnd() * 2));
+      const trx = 'OSMP' + c[1] + 'N' + c[0] + (c[3] === 'ora' ? 'I02' : 'R01');
+      const svc = 'sm.' + mod + '.svc.SM' + c[1] + c[0] + 'Svc';
+      const dao = 'sm.' + mod + '.dao.SM' + c[1] + c[0] + 'Dao';
+      const biz = 'sm.' + mod + '.biz.SM' + c[1] + c[0] + 'Biz';
+      const guid = ymd.slice(2).replace(/-/g, '') + pad(hh) + pad(mi) + pad(ss) +
+        String(Math.floor(rnd() * 1e9)).padStart(9, '0') + 'smp' + String(i).padStart(4, '0');
+      const ip = '10.0.' + (1 + Math.floor(rnd() * 20)) + '.' + (1 + Math.floor(rnd() * 250)); // 가상 IP
+      let errCd, msg, st, sqlCd = '';
+      if (c[3] === 'to') {
+        errCd = 'BXME30006';
+        msg = '[물류센터] 요청하신 서비스 [' + svc + ']의 오퍼레이션 [r01] 처리중 관리자가 지정한 제한시간[' +
+          c[4].toLocaleString('en-US') + ']ms를 초과하였습니다.';
+        st = 'bxm.instance.ServiceOperationTimedOutException: TimeOut occurred while processing Operation [r01] of Service [' + svc + ']. \r\n' +
+          ' Related dbio [' + (c[5] ? dao + '.selectList-Inline' : 'defaultParameterMap') + '].\r\n' +
+          '\tat ' + biz + '.search(Biz.java:58)';
+        if (c[5]) st += '\r\n### SQL: SELECT * FROM ' + c[5] + ' WHERE BIZ_DT BETWEEN ? AND ? ORDER BY BIZ_DT';
+      } else {
+        errCd = 'BXME30001';
+        sqlCd = c[6];
+        msg = '[물류센터] 데이터베이스 처리 중 오류가 발생했습니다. ' + c[6];
+        st = 'java.sql.SQLException: ' + c[6] + ': 샘플 오류 메시지\r\n' +
+          '### The error may involve ' + dao + '.insertItem-Inline\r\n' +
+          '### SQL: INSERT INTO ' + c[5] + ' (ITEM_CD, QTY, REG_DT) VALUES (?, ?, SYSDATE)\r\n' +
+          '\tat ' + biz + '.save(Biz.java:91)';
+      }
+      rows.push([ymd, guid, 0, dttm, node, cont, 'sample' + mod + 'Svc', trx, 'SAMPLE-ONL', ip, c[0], errCd, msg, st, sqlCd]);
+    }
+    rows.sort((a, b) => a[3].localeCompare(b[3]));
+    return [SAMPLE_HEAD.slice()].concat(rows.map((r, i) => [i + 1].concat(r)));
+  }
+
   function topEntries(obj, limit) {
     return Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, limit || 99);
   }
@@ -589,7 +655,7 @@
   }
 
   return {
-    DEFAULTS, CRITICAL_ORA, extractRow, recordsFromAoa, buildDataset, analyze,
+    DEFAULTS, CRITICAL_ORA, extractRow, recordsFromAoa, sampleAoa, buildDataset, analyze,
     aggregate, movingAvg, fmtDate, toUTC, generateReport
   };
 });

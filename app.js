@@ -351,6 +351,16 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  function downloadSample() {
+    const ws = XLSX.utils.aoa_to_sheet(C.sampleAoa());
+    ws['!cols'] = [6, 10, 34, 9, 24, 12, 13, 12, 18, 12, 14, 10, 11, 60, 60, 11].map(w => ({ wch: w }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet0');
+    const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const name = '오류로그_샘플_가상데이터.xlsx';
+    downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+    msg('샘플 엑셀을 저장했습니다: ' + name + ' (가상 데이터 · "엑셀 불러오기"로 열어 보세요)', 'info');
+  }
   function exportReport() {
     if (!state.A) return;
     const now = new Date();
@@ -416,6 +426,7 @@
   });
   $('#file').addEventListener('change', ev => { handleFiles(ev.target.files).then(() => { ev.target.value = ''; }); });
   $('#csv').addEventListener('click', exportCsv);
+  $('#sample').addEventListener('click', downloadSample);
   $('#txt').addEventListener('click', exportReport);
 
   // 엑셀 끌어다 놓기 (화면 어디에 놓아도 됨)
